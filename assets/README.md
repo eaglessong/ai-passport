@@ -17,6 +17,8 @@ Store reusable font files and generated font sources in `fonts/`.
 - Check Flash and internal-RAM impact before adding a font; the ESP32-C3 has no PSRAM.
 - Do not commit fonts whose license does not permit redistribution.
 
+Go Tesuji Problems uses a 16 px, 4 bpp subset of [Noto Sans CJK SC Regular](https://github.com/notofonts/noto-cjk/blob/main/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf), © 2014–2021 Adobe, under [SIL OFL 1.1](fonts/OFL.txt). Run lv_font_conv 1.5.3 with the full Opts line from the [generated source](fonts/tesuji_zh_16.c) to reproduce printable ASCII and all 78 Chinese UI characters. Place the result in fonts/ for main/CMakeLists.txt and run python3 tools/check_glyphs.py to verify coverage.
+
 ## Images
 
 Store reusable source images and generated display assets in `images/`.

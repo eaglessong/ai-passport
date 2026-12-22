@@ -15,6 +15,8 @@
 - 添加字库前评估 Flash 与内部 RAM 影响；ESP32-C3 无 PSRAM。
 - 不提交许可不允许分发的字库。
 
+围棋死活挑战使用 [Noto Sans CJK SC Regular](https://github.com/notofonts/noto-cjk/blob/main/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf) 的 16 像素、4 位子集。版权 © 2014–2021 Adobe，遵循 [SIL OFL 1.1](fonts/OFL.txt)。使用 lv_font_conv 1.5.3，按 [生成文件](fonts/tesuji_zh_16.c) 首部 Opts 中的完整参数转换，包含可打印 ASCII 和界面使用的全部 78 个汉字。将输出保存在 fonts/，由 main/CMakeLists.txt 编译。运行 python3 tools/check_glyphs.py 检查覆盖范围。
+
 ## 图片（images）
 
 可复用的源图与生成的显示资产放在 `images/`。

@@ -12,8 +12,6 @@
 
 ## Unreleased
 
-- Added Go Tesuji Problems with 64 offline puzzles, a wrapping cursor and instant feedback on the selected first move.
-
 - Added the supplied 80-byte CW2017 profile for the specified 520 mAh cell, including content/update-flag checks, verified writes, the required restart sequence, and bounded SOC-readiness polling.
 
 - Expanded the environment bootstrap document: added Espressif's Git service mirror (`git.espressif.com.cn`) as the preferred mainland-China route for ESP-IDF v5.5.3 and its submodules, documented submodule long-wait/timeout handling, in-place repair, and the pinned-commit shallow fetch for large submodules such as `esp32-wifi-lib`, warned about stale per-repository Jihulab `insteadOf` residue, and added the official offline release archive as a last-resort fallback (learned from `esp-mosaico/esp-mosaico-vibe`).
@@ -58,3 +56,13 @@
 - Updated software-design and project README references for the new documentation structure.
 - Added the documentation catalog and task-triggered routing based on the earlier repository model.
 - Added bilingual contribution, code-of-conduct, security, and support documents tailored to this ESP-IDF and fork workflow.
+
+## v1.1.0-go-tesuji-problems - 2026-12-23
+
+- Resume your saved puzzle and track solved problems. Shuffle all 64 puzzles or review mistakes and hinted positions.
+- Try eight board orientations and four hint levels. Hold UP or DOWN to move in reverse and hold OK to open the menu.
+- Switch between English and Simplified Chinese, toggle stone sounds and see a star rating after solving.
+
+## v1.0.0-go-tesuji-problems - 2026-12-22
+
+- Added Go Tesuji Problems with 64 offline puzzles, a wrapping cursor and instant feedback on the selected first move.

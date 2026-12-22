@@ -10,8 +10,6 @@
 
 ## Unreleased
 
-- 新增围棋死活挑战，提供 64 道离线棋题，支持光标循环移动和第一手落点即时反馈。
-
 - 加入厂家为优特利 520mAh 电芯生成的 80 字节 CW2017 profile，并实现内容与更新标志检查、写入后校验、规定的重启时序以及有上限的 SOC 就绪等待。
 
 - 扩充环境引导文档：新增乐鑫 Git 服务镜像（`git.espressif.com.cn`）作为中国大陆首选线路，覆盖 ESP-IDF v5.5.3 及其子模块；补充子模块长等待/超时处理、原地修复，以及 `esp32-wifi-lib` 等大仓的按钉死 commit 浅取；提示按仓库残留的 Jihulab `insteadOf` 旧配置；并把官方离线 release 压缩包加入兜底方案（经验来自 `esp-mosaico/esp-mosaico-vibe`）。
@@ -55,3 +53,13 @@
 - 同步更新索引：`docs/software-design/README.md`、`README.en_US.md` / `README.zh_CN.md` 的 `docs/` 目录说明。
 - 参考 cindy 仓库文档组织完善索引：新增 `docs/README.md` 根总索引；AGENTS.md 规则索引按触发场景改写（附触发条件）；`docs/contribution/` 与 `docs/development/` 的 README 补充收录标准。
 - 引入社区治理文档（参照 cindy 改写，放仓库根目录）：新增 `CONTRIBUTING.md` / `.zh_CN.md`（贡献指南，针对 ESP-IDF/AI agent/fork 场景改写）、`CODE_OF_CONDUCT.md` / `.zh_CN.md`（贡献者公约）、`SECURITY.md` / `.zh_CN.md`（安全报告流程）、`SUPPORT.md` / `.zh_CN.md`（支持渠道）；AGENTS.md 与 docs/README.md 同步引用。
+
+## v1.1.0-go-tesuji-problems - 2026-12-23
+
+- 自动保存当前题目和已解进度，支持随机练习全部 64 题，答错或用过提示的题目会进入错题集。
+- 新增八种棋盘方向和四级提示。长按 UP 或 DOWN 反向移动，长按 OK 打开菜单。
+- 支持简体中文和英文切换、落子音效开关和答题星级。
+
+## v1.0.0-go-tesuji-problems - 2026-12-22
+
+- 新增围棋死活挑战，提供 64 道离线棋题，支持光标循环移动和第一手落点即时反馈。

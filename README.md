@@ -4,23 +4,24 @@
 
 Can Black live in the corner? Find the first move in 64 offline Go puzzles adapted from Maeda Nobuaki. Try a move, get instant feedback, and play again until you find the recorded answer.
 
-![LVGL preview of selection, retry and success](assets/images/go-tesuji-play.png)
+![Practice, menu, hints and a rotated puzzle in Chinese](assets/images/go-tesuji-play.png)
 
-## How to play
+## How to play v1.1
 
-Power on to start at #01. Play Black. Read the goal above the board. Live means save Black, kill means capture White, and ko OK means a ko is enough.
+Play Black and find the first move for the goal at the top. Tap UP to move right or DOWN to move down. Hold UP to repeat left or DOWN to repeat up. Movement wraps at the edges. Press OK to play. A red cross briefly marks a miss. A green check means your move matches the answer key. Press OK again to advance. Puzzle numbers follow the source collection.
 
-Press UP to move the red square right and DOWN to move it down. Both wrap at the edge. Press OK to check an empty intersection. If you see Occupied or Incorrect, move and try again.
+Hold OK to open or close the menu. Use UP and DOWN to highlight an item, then press OK to select it. To switch to Chinese, open the menu, tap UP once and press OK.
 
-A green square means Correct. Press OK again for the next puzzle. The original numbers have gaps. The last puzzle loops back to #01. Restarting also returns to #01.
-
-The English interface shows 8×8 to 11×11 intersections in the lower left corner. Each problem accepts one move from the answer key.
+- Shuffle deals all 64 puzzles once per round. Back to practice restores your place in the original order. Random orientation rotates or mirrors the board.
+- Choose Hint repeatedly for the area, row, candidate points and answer. Earn three stars on the first try, two after a retry, one with hints or zero after revealing the answer.
+- Missed and hinted puzzles enter Review mistakes. Solve one on your first try without help on a later visit to clear it. Press OK after clearing the last one to resume practice.
+- The device saves your puzzle, mode, solved set, mistakes, hints, language, orientation and sound settings automatically. After a restart, an unfinished puzzle starts with its cursor at the corner or the first free point.
 
 ## Install or build
 
 Flash the merged `FoloToy-AI-Passport-full.bin` at `0x0` on AI Passport Standard or Motion. Flashing replaces the current firmware and may reset saved data.
 
-To rebuild, check out `feature/go-tesuji-problems`, activate ESP-IDF 5.5.3 and run `./tools/validate.sh`. The verified image is in `build/`.
+To rebuild, check out `feature/go-tesuji-v1.1`, activate ESP-IDF 5.5.3 and run `./tools/validate.sh`. The verified image is in `build/`.
 
 ## Puzzle credits
 

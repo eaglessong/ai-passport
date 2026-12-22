@@ -1,148 +1,150 @@
+#include "bsp_audio.h"
 #include "bsp_button.h"
 #include "bsp_display.h"
 #include "bsp_pins.h"
+#include "esp_log.h"
+#include "esp_random.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
-#include "go_board.h"
-#include "lvgl.h"
+#include "freertos/task.h"
+#include "go_view.h"
+#include "nvs_flash.h"
+#include <math.h>
+#include <string.h>
 
-_Static_assert(GO_SIZE == BSP_LCD_W, "Board should fill the screen width");
+_Static_assert(GO_SIZE == BSP_LCD_W && BSP_LCD_H == 320, "Portrait screen required");
 
-static lv_obj_t *title;
-static lv_obj_t *board;
-static lv_obj_t *cursor;
-static lv_obj_t *hint;
+static const char *TAG = "tesuji";
+static const char *SAVE_KEY = "progress_v1";
+static nvs_handle_t storage;
+static TaskHandle_t sound_task;
 
-static lv_obj_t *rectangle(lv_obj_t *parent, int x, int y, int w, int h, uint32_t color)
+typedef struct {
+    go_action_t action;
+    bool long_press;
+} key_event_t;
+
+static bool open_progress(go_game_t *game)
 {
-    lv_obj_t *obj = lv_obj_create(parent);
-    lv_obj_remove_style_all(obj);
-    lv_obj_remove_flag(obj, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_size(obj, w, h);
-    lv_obj_set_pos(obj, x, y);
-    lv_obj_set_style_bg_color(obj, lv_color_hex(color), 0);
-    lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
-    return obj;
+    if (nvs_flash_init() != ESP_OK || nvs_open("tesuji", NVS_READWRITE, &storage) != ESP_OK) {
+        ESP_LOGW(TAG, "Progress storage unavailable");
+        return false;
+    }
+    go_progress_t saved;
+    size_t size = sizeof(saved);
+    esp_err_t err = nvs_get_blob(storage, SAVE_KEY, &saved, &size);
+    if (err == ESP_ERR_NVS_NOT_FOUND) return true;
+    if (err == ESP_OK && size == sizeof(saved) && go_restore(game, &saved)) return true;
+    ESP_LOGW(TAG, "Cannot load progress");
+    return false;
 }
 
-static void draw_stones(const go_game_t *game, const go_stone_t *stones, bool light)
+static bool save_progress(const go_progress_t *progress)
 {
-    int size = game->spacing - 2;
-    for (const go_stone_t *s = stones; s->point.x; ++s) {
-        int x = go_x(game, s->point.x) - size / 2;
-        int y = go_y(game, s->point.y) - size / 2;
-        lv_obj_t *obj = rectangle(board, x, y, size, size, light ? 0xfffef7 : 0x47494d);
-        lv_obj_set_style_radius(obj, LV_RADIUS_CIRCLE, 0);
-        lv_obj_set_style_bg_grad_color(obj, lv_color_hex(light ? 0xe2dece : 0x090b10), 0);
-        lv_obj_set_style_bg_grad_dir(obj, LV_GRAD_DIR_VER, 0);
-        lv_obj_set_style_border_width(obj, 1, 0);
-        lv_obj_set_style_border_color(obj, lv_color_hex(light ? 0x937349 : 0x090b10), 0);
-        uint32_t ink = light ? 0x121212 : 0xffffff;
-        if (s->mark == 'T') {
-            lv_obj_t *mark = lv_label_create(obj);
-            lv_label_set_text_static(mark, LV_SYMBOL_UP);
-            lv_obj_set_style_text_color(mark, lv_color_hex(ink), 0);
-            lv_obj_center(mark);
-        } else if (s->mark == 'D') {
-            lv_obj_t *mark = rectangle(obj, 0, 0, 7, 7, ink);
-            lv_obj_set_style_radius(mark, LV_RADIUS_CIRCLE, 0);
-            lv_obj_center(mark);
+    if (!storage) return false;
+    esp_err_t err = nvs_set_blob(storage, SAVE_KEY, progress, sizeof(*progress));
+    if (err == ESP_OK) err = nvs_commit(storage);
+    if (err != ESP_OK) ESP_LOGW(TAG, "Save failed: %s", esp_err_to_name(err));
+    return err == ESP_OK;
+}
+
+static void play_clicks(void *arg)
+{
+    // Two damped resonances produce a short board tap at 16 kHz.
+    static int16_t samples[960];
+    float amplitude = 12500.0f;
+    for (int i = 0; i < 960; ++i) {
+        samples[i] = amplitude * (sinf(0.41f * i) + 0.55f * sinf(0.96f * i));
+        amplitude *= 0.991f;
+    }
+    bool ready = false;
+    for (;;) {
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        if (!ready) {
+            if (bsp_audio_init() != ESP_OK || bsp_audio_set_format(16000, 16, 1) != ESP_OK) {
+                ESP_LOGW(TAG, "Audio unavailable");
+                continue;
+            }
+            bsp_audio_set_volume(55);
+            ready = true;
         }
+        if (bsp_audio_write(samples, sizeof(samples)) != ESP_OK) ready = false;
     }
-}
-
-static void create_screen(void)
-{
-    lv_obj_t *screen = lv_screen_active();
-    lv_obj_set_style_bg_color(screen, lv_color_hex(0x123730), 0);
-    lv_obj_set_style_text_color(screen, lv_color_hex(0xfff5df), 0);
-    lv_obj_set_style_text_font(screen, &lv_font_montserrat_14, 0);
-    title = lv_label_create(screen);
-    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 12);
-    board = rectangle(screen, 0, (BSP_LCD_H - GO_SIZE) / 2, GO_SIZE, GO_SIZE, 0xeebf78);
-    hint = lv_label_create(screen);
-    lv_obj_align(hint, LV_ALIGN_BOTTOM_MID, 0, -12);
-}
-
-static void draw_problem(const go_game_t *game)
-{
-    lv_label_set_text_fmt(title, "#%02d    %s", game->problem->id, game->problem->goal);
-    lv_obj_clean(board);
-    const uint32_t ink = 0x543414;
-    for (int i = 1; i <= game->lines; ++i) {
-        int width = i == 1 ? 2 : 1;
-        rectangle(board, go_x(game, i), 0, width, go_y(game, 1) + 2, ink);
-        rectangle(board, go_x(game, 1), go_y(game, i), GO_SIZE - go_x(game, 1), width, ink);
-    }
-    for (int column = 4; column <= game->lines; column += 6) {
-        for (int row = 4; row <= game->lines; row += 6) {
-            lv_obj_t *dot = rectangle(board, go_x(game, column) - 3, go_y(game, row) - 3, 7, 7, ink);
-            lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
-        }
-    }
-    draw_stones(game, game->problem->black, false);
-    draw_stones(game, game->problem->white, true);
-    cursor = rectangle(board, 0, 0, game->spacing, game->spacing, 0xffffff);
-    lv_obj_set_style_bg_opa(cursor, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_width(cursor, 3, 0);
-    lv_obj_set_style_radius(cursor, 5, 0);
-}
-
-static void draw_selection(const go_game_t *game)
-{
-    static const char *const prompts[] = {
-        [GO_SELECT] = "UP " LV_SYMBOL_RIGHT "    DOWN " LV_SYMBOL_DOWN "    OK Check",
-        [GO_OCCUPIED] = "Occupied - move cursor",
-        [GO_WRONG] = "Incorrect - try again",
-        [GO_CORRECT] = "Correct!    OK Next",
-    };
-    int x = go_x(game, game->cursor.x);
-    int y = go_y(game, game->cursor.y);
-    lv_obj_set_pos(cursor, x - game->spacing / 2, y - game->spacing / 2);
-    bool correct = game->result == GO_CORRECT;
-    lv_obj_set_style_border_color(cursor, lv_color_hex(correct ? 0x007049 : 0xc42712), 0);
-    lv_label_set_text_static(hint, prompts[game->result]);
-    lv_obj_set_style_text_color(hint, lv_color_hex(correct ? 0x95ffbc : 0xfff5df), 0);
 }
 
 static void on_key(bsp_btn_t button, bsp_btn_ev_t event, void *user)
 {
-    if (event != BSP_BTN_PRESS) return;
-    go_action_t action;
+    if (event != BSP_BTN_LONG && event != BSP_BTN_RELEASE) return;
+    key_event_t key = {.long_press = event == BSP_BTN_LONG};
     switch (button) {
-    case BSP_BTN_UP: action = GO_RIGHT; break;
-    case BSP_BTN_DOWN: action = GO_DOWN; break;
-    case BSP_BTN_OK: action = GO_CONFIRM; break;
+    case BSP_BTN_UP: key.action = GO_RIGHT; break;
+    case BSP_BTN_DOWN: key.action = GO_DOWN; break;
+    case BSP_BTN_OK: key.action = GO_CONFIRM; break;
     default: return;
     }
-    xQueueSend((QueueHandle_t)user, &action, 0);
+    xQueueSend((QueueHandle_t)user, &key, 0);
+}
+
+static void render(const go_game_t *game, bool rebuild, bool save_error)
+{
+    ESP_ERROR_CHECK(bsp_lvgl_lock(0) ? ESP_OK : ESP_FAIL);
+    go_view_draw(game, rebuild, save_error);
+    bsp_lvgl_unlock();
 }
 
 void app_main(void)
 {
     go_game_t game;
     go_start(&game);
-    QueueHandle_t keys = xQueueCreate(12, sizeof(go_action_t));
+    game.random = esp_random() | 1;
+    bool save_error = !open_progress(&game);
+    QueueHandle_t keys = xQueueCreate(16, sizeof(key_event_t));
     ESP_ERROR_CHECK(keys ? ESP_OK : ESP_ERR_NO_MEM);
     ESP_ERROR_CHECK(bsp_display_init());
     ESP_ERROR_CHECK(bsp_lvgl_init() ? ESP_OK : ESP_FAIL);
-    ESP_ERROR_CHECK(bsp_lvgl_lock(1000) ? ESP_OK : ESP_ERR_TIMEOUT);
-    create_screen();
-    draw_problem(&game);
-    draw_selection(&game);
+    ESP_ERROR_CHECK(bsp_lvgl_lock(0) ? ESP_OK : ESP_FAIL);
+    go_view_init();
+    go_view_draw(&game, true, save_error);
     bsp_lvgl_unlock();
     bsp_display_backlight(100);
+    if (xTaskCreate(play_clicks, "stones", 4096, NULL, 4, &sound_task) != pdPASS) {
+        ESP_LOGW(TAG, "Audio worker unavailable");
+    }
     ESP_ERROR_CHECK(bsp_button_init(on_key, keys));
 
-    go_action_t action;
+    go_input_t input = {0};
+    int64_t clear_at = 0;
     for (;;) {
-        if (xQueueReceive(keys, &action, portMAX_DELAY) != pdTRUE) continue;
-        if (bsp_lvgl_lock(0)) {
-            const go_problem_t *previous = game.problem;
-            go_play(&game, action);
-            if (game.problem != previous) draw_problem(&game);
-            draw_selection(&game);
-            bsp_lvgl_unlock();
+        key_event_t key;
+        go_action_t action;
+        bool timed = clear_at || (input.held && input.action != GO_MENU);
+        bool received = xQueueReceive(keys, &key, timed ? pdMS_TO_TICKS(20) : portMAX_DELAY);
+        int64_t now = esp_timer_get_time() / 1000;
+        bool acted = received ? go_key(&input, key.action, key.long_press, now, &action)
+                              : go_repeat(&input, now, &action);
+        if (!acted) {
+            if (clear_at && now >= clear_at) {
+                clear_at = 0;
+                game.result = GO_SELECT;
+                render(&game, false, save_error);
+            }
+            continue;
+        }
+        bool was_menu = game.menu;
+        bool attempted = !was_menu && !game.progress.completed && action == GO_CONFIRM;
+        go_progress_t before = game.progress;
+        if (game.result == GO_WRONG) game.result = GO_SELECT;
+        go_play(&game, action);
+        clear_at = game.result == GO_WRONG ? now + 650 : 0;
+        if (attempted && game.result != GO_OCCUPIED && !game.progress.muted && sound_task) {
+            xTaskNotifyGive(sound_task);
+        }
+        bool rebuild = was_menu || before.completed != game.progress.completed ||
+                       before.index != game.progress.index;
+        render(&game, rebuild, save_error);
+        if (memcmp(&before, &game.progress, sizeof(before)) != 0) {
+            save_error = !save_progress(&game.progress);
         }
     }
 }
